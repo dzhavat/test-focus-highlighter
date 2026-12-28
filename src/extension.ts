@@ -2,16 +2,20 @@ import * as vscode from "vscode";
 import { tsquery } from "@phenomnomnominal/tsquery";
 import { Node } from "typescript";
 
-const FDESCRIBE_FIT_QUERY =
-	"CallExpression > Identifier[name=/^f(describe|it)$/]";
+const TEST_QUERY =
+	"CallExpression > Identifier.expression[name=/^[fx](describe|it)$/]";
 const ONLY_QUERY = 'PropertyAccessExpression > Identifier[name="only"]';
 
-let textEditorDecoration: vscode.TextEditorDecorationType;
+type TestKind = "focused" | "skipped";
+let focusedDecoration: vscode.TextEditorDecorationType;
+let skippedDecoration: vscode.TextEditorDecorationType;
 
 export function activate(context: vscode.ExtensionContext): void {
 	let activeEditor = vscode.window.activeTextEditor;
 
-	textEditorDecoration = createTextEditorDecoration(context);
+	focusedDecoration = createTextEditorDecoration(context, "focused");
+	skippedDecoration = createTextEditorDecoration(context, "skipped");
+	context.subscriptions.push(focusedDecoration, skippedDecoration);
 
 	vscode.window.onDidChangeActiveTextEditor(
 		(editor) => {
@@ -40,11 +44,19 @@ export function activate(context: vscode.ExtensionContext): void {
 	}
 }
 
-function createTextEditorDecoration(context: vscode.ExtensionContext) {
+function createTextEditorDecoration(
+	context: vscode.ExtensionContext,
+	kind: TestKind,
+) {
+	const focused = kind === "focused";
 	return vscode.window.createTextEditorDecorationType({
 		overviewRulerLane: 4,
-		gutterIconPath: context.asAbsolutePath("/images/warning.svg"),
-		overviewRulerColor: new vscode.ThemeColor("editorWarning.foreground"),
+		gutterIconPath: context.asAbsolutePath(
+			focused ? "/images/stop.svg" : "/images/warning.svg",
+		),
+		overviewRulerColor: new vscode.ThemeColor(
+			focused ? "editorError.foreground" : "editorWarning.foreground",
+		),
 		gutterIconSize: "1rem",
 	});
 }
@@ -54,28 +66,31 @@ function decorate(activeEditor: vscode.TextEditor) {
 		return;
 	}
 
-	const sourceCode = activeEditor.document.getText();
-	const decorationOptions: vscode.DecorationOptions[] = [];
+	const source = tsquery.ast(activeEditor.document.getText());
+	const decorations: Record<TestKind, vscode.DecorationOptions[]> = {
+		focused: [],
+		skipped: [],
+	};
 
-	tsquery(sourceCode, FDESCRIBE_FIT_QUERY).map((result) => {
-		const decoration = createDecorationOption(
-			activeEditor,
-			result.parent.parent,
+	for (const result of tsquery(source, TEST_QUERY)) {
+		const kind = result.getText().startsWith("x") ? "skipped" : "focused";
+		decorations[kind].push(
+			createDecorationOption(activeEditor, result.parent.parent, kind),
 		);
+	}
 
-		decorationOptions.push(decoration);
-	});
-
-	tsquery(sourceCode, ONLY_QUERY).map((result) => {
-		const decoration = createDecorationOption(
-			activeEditor,
-			result.parent.parent.parent,
+	for (const result of tsquery(source, ONLY_QUERY)) {
+		decorations.focused.push(
+			createDecorationOption(
+				activeEditor,
+				result.parent.parent.parent,
+				"focused",
+			),
 		);
+	}
 
-		decorationOptions.push(decoration);
-	});
-
-	activeEditor.setDecorations(textEditorDecoration, decorationOptions);
+	activeEditor.setDecorations(focusedDecoration, decorations.focused);
+	activeEditor.setDecorations(skippedDecoration, decorations.skipped);
 }
 
 function isSpecFile(document: vscode.TextDocument): boolean {
@@ -84,14 +99,20 @@ function isSpecFile(document: vscode.TextDocument): boolean {
 	return !document.isUntitled && fileNameEndsWith.test(document.fileName);
 }
 
-function createDecorationOption(activeEditor: vscode.TextEditor, node: Node) {
+function createDecorationOption(
+	activeEditor: vscode.TextEditor,
+	node: Node,
+	kind: TestKind,
+) {
 	const startPosition = activeEditor.document.positionAt(node.getStart());
 	const endPosition = activeEditor.document.positionAt(node.getEnd());
 
 	const decoration: vscode.DecorationOptions = {
 		range: new vscode.Range(startPosition, endPosition),
 		hoverMessage: new vscode.MarkdownString(
-			"$(warning) Focused test. Be careful not to commit it!",
+			kind === "focused"
+				? "$(stop) Focused test. Be careful not to commit it!"
+				: "$(warning) Skipped test. This test will not run.",
 			true,
 		),
 	};

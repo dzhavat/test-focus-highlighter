@@ -18,10 +18,9 @@ The purpose of this extension is to help you identify focused tests very early i
 - Works with JavaScript module files whose name ends with `-spec.mjs` or `.spec.mjs`
 - Works with TypeScript files whose name ends with `-spec.ts` or `.spec.ts`.
 - Works with Cypress files whose name ends with `-cy.js` or `.cy.ts`.
-- Highlights tests that use `fdescribe`, `fit` and `.only` syntax.
-- Shows a warning icon in the gutter for each line covered by a focused test. (1)
-- Shows a warning message when a focused test is hovered. (2)
-- Shows a color in the overview ruler that makes it easy to see any focus tests in a big spec file. The color used for this is `editorWarning.foreground` which is defined by the theme. Currently this option is not configurable. (3)
+- Marks focused tests (`fdescribe`, `fit` and `.only`) with a stop sign and skipped tests (`xdescribe` and `xit`) with a warning sign in the gutter. (1)
+- Shows whether a test is focused or skipped when you hover over it. (2)
+- Uses the theme's `editorError.foreground` for focused tests and `editorWarning.foreground` for skipped tests in the overview ruler. (3)
 
 ![Features](/images/features.jpg)
 
